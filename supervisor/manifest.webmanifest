@@ -1,7 +1,7 @@
 {
   "name": "SUPERVISOR · Control de operación",
   "short_name": "SUPERVISOR",
-  "id": "./",
+  "id": "./?app=supervisor-2",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
