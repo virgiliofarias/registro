@@ -494,7 +494,7 @@ function pintarRes(r,titulo){
 
 /* PRÉSTAMOS Y TERRENOS · regla de Virgilio (3 dic 2026): préstamos y ventas de lotes reales solo en Chase 9500;
    lo que pasa de Chase a BofA es transferencia entre cuentas. */
-var PT_BASE="(select m.fecha, m.no_reporte, s.monto, case when t like '%CLEAR%LAKE%' or t like '%CLEARLAKE%' then 'Clear Lake Asset Management' when t like '%CENTER%MARK%' or t like '%CENTERMA%' or t like '%DRU%' then 'Centermark Capital / Dru Jr' when t like '%FIRST BANK%' then 'Texas First Bank' when t like '%OMNI%' then 'Omniflow' else 'Sin identificar' end p, case when s.monto>0 then 'Préstamo recibido' else 'Abono' end tipo"+
+var PT_BASE="(select m.fecha, m.no_reporte, s.monto, case when t like '%CLEAR%LAKE%' or t like '%CLEARLAKE%' then 'Clear Lake Asset Management' when t like '%CENTER%MARK%' or t like '%CENTERMA%' or t like '%DRU%' then 'Centermark Capital / Dru Jr' when t like '%FIRST BANK%' then 'Texas First Bank' when t like '%OMNI%' then 'Omniflow' when t like '%OLIAS%' then 'Olias Capital' else 'Sin identificar' end p, case when s.monto>0 then 'Préstamo recibido' else 'Abono' end tipo"+
  " from asignaciones s join movimientos m on m.id=s.movimiento_id join cuentas c on c.id=m.cuenta_id join actividades a on a.id=s.actividad_id left join proveedores pv on pv.id=s.proveedor_id"+
  " cross join lateral (select upper(coalesce(pv.nombre,'')||' '||coalesce(m.descripcion_banco,'')||' '||coalesce(s.descripcion,'')) t) x"+
  " where c.nombre='Chase 9500' and s.partida_id='B' and a.nombre in ('Préstamo','Pago de préstamo') and coalesce(s.estado,'')<>'anulado' and coalesce(m.estado,'')<>'anulado')";
