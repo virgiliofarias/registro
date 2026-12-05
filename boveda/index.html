@@ -175,7 +175,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--row)}
  <!-- PRÉSTAMOS Y TERRENOS -->
  <section class="grid" data-view="prestamos" hidden>
   <div class="kpis" id="pt-kpis"><div class="card kpi"><div class="l">Préstamos recibidos</div><div class="skel"></div></div></div>
-  <div class="card s7"><h2>Préstamos por prestamista <small>solo Chase 9500 · toca uno para ver cada préstamo y abono</small></h2><div class="tblw" id="pt-prest"><div class="skel"></div></div></div>
+  <div class="card s7"><h2>Préstamos por prestamista <small>Chase 9500 + préstamos que el prestamista depositó directo en BofA · toca uno para ver cada préstamo y abono</small></h2><div class="tblw" id="pt-prest"><div class="skel"></div></div></div>
   <div class="card s5"><h2>Pagos de terrenos por sección <small>Lexington Heights</small></h2><div class="tblw" id="pt-secc"><div class="skel"></div></div></div>
   <div class="card"><h2>Cierres de lotes <small>toca un cierre para ver su depósito en Chase</small></h2><div class="tblw" id="pt-cier"><div class="skel"></div></div></div>
   <div class="card s6"><h2>Préstamos a trabajadores <small>Grid presta y descuenta en nómina · tabla PRESTAMOS de Enlace</small></h2><div class="tblw" id="pt-trab"><div class="skel"></div></div></div>
@@ -494,15 +494,15 @@ function pintarRes(r,titulo){
 
 /* PRÉSTAMOS Y TERRENOS · regla de Virgilio (3 dic 2026): préstamos y ventas de lotes reales solo en Chase 9500;
    lo que pasa de Chase a BofA es transferencia entre cuentas. */
-var PT_BASE="(select m.fecha, m.no_reporte, s.monto, case when t like '%CLEAR%LAKE%' or t like '%CLEARLAKE%' then 'Clear Lake Asset Management' when t like '%CENTER%MARK%' or t like '%CENTERMA%' or t like '%DRU%' then 'Centermark Capital / Dru Jr' when t like '%FIRST BANK%' then 'Texas First Bank' when t like '%OMNI%' then 'Omniflow' when t like '%OLIAS%' then 'Olias Capital' else 'Sin identificar' end p, case when s.monto>0 then 'Préstamo recibido' else 'Abono' end tipo"+
+var PT_BASE="(select m.fecha, m.no_reporte, c.nombre cta, s.monto, case when t like '%CLEAR%LAKE%' or t like '%CLEARLAKE%' then 'Clear Lake Asset Management' when t like '%CENTER%MARK%' or t like '%CENTERMA%' or t like '%DRU%' then 'Centermark Capital / Dru Jr' when t like '%FIRST BANK%' then 'Texas First Bank' when t like '%OMNI%' then 'Omniflow' when t like '%OLIAS%' then 'Olias Capital' else 'Sin identificar' end p, case when s.monto>0 then 'Préstamo recibido' else 'Abono' end tipo"+
  " from asignaciones s join movimientos m on m.id=s.movimiento_id join cuentas c on c.id=m.cuenta_id join actividades a on a.id=s.actividad_id left join proveedores pv on pv.id=s.proveedor_id"+
  " cross join lateral (select upper(coalesce(pv.nombre,'')||' '||coalesce(m.descripcion_banco,'')||' '||coalesce(s.descripcion,'')) t) x"+
- " where c.nombre='Chase 9500' and s.partida_id='B' and a.nombre in ('Préstamo','Pago de préstamo') and coalesce(s.estado,'')<>'anulado' and coalesce(m.estado,'')<>'anulado')";
+ " where (c.nombre='Chase 9500' or (c.nombre='BofA 1627' and upper(coalesce(m.descripcion_banco,'')) like '%OMNIFLOW SYSTEMS%')) and s.partida_id='B' and a.nombre in ('Préstamo','Pago de préstamo') and coalesce(s.estado,'')<>'anulado' and coalesce(m.estado,'')<>'anulado')";
 var Q_PT=[
 "with pc as "+PT_BASE+", cl as (select datos d from enlace_hojas where hoja='CIERRES LOTES' and vigente)",
 "select json_build_object(",
 " 'prest', (select json_agg(x) from (select p, count(*) n, coalesce(sum(monto) filter (where monto>0),0) prestado, coalesce(-sum(monto) filter (where monto<0),0) abonado, sum(monto) debe, min(fecha) desde, max(fecha) ult from pc group by 1 order by 5 desc, 3 desc) x),",
-" 'movs', (select json_agg(x) from (select p, fecha, no_reporte no, monto, tipo from pc order by fecha, no_reporte) x),",
+" 'movs', (select json_agg(x) from (select p, fecha, no_reporte no, cta, monto, tipo from pc order by fecha, no_reporte) x),",
 " 'cierres', (select json_agg(x) from (select d->>'ID' clave, d->>'FECHA CIERRE' f, d->>'SECCION' s, (d->>'CANTIDAD')::numeric c, d->>'LOTES' lotes, (d->>'VENTA BRUTA')::numeric vb, (d->>'GASTOS VENDEDOR')::numeric gv, (d->>'LIQUIDACION PRESTAMO')::numeric lp, (d->>'NETO')::numeric neto, d->>'CHASE NO' no, d->>'TITLE COMPANY' tc, nullif(d->>'COMPRADOR','') comprador from cl order by 2,1) x),",
 " 'banco_lotes', (select json_build_object('n',count(*),'neto',coalesce(sum(s.monto),0)) from asignaciones s join movimientos m on m.id=s.movimiento_id join cuentas c on c.id=m.cuenta_id join actividades a on a.id=s.actividad_id where c.nombre='Chase 9500' and a.nombre='Ingreso por venta de lotes' and coalesce(s.estado,'')<>'anulado' and coalesce(m.estado,'')<>'anulado'),",
 " 'chase_ult', (select max(m.fecha) from movimientos m join cuentas c on c.id=m.cuenta_id where c.nombre='Chase 9500'),",
@@ -523,7 +523,7 @@ function pintarPT(){
  var cuadra=C.length&&Math.abs(ne-n(B.neto))<0.01&&C.length===n(B.n);
  var ult=PT.chase_ult?" · Chase cargado hasta "+fecha(PT.chase_ult):"";
  $("kpis-pt").innerHTML=
-  kpi("Préstamos recibidos",money(pr),P.length+" prestamistas · solo Chase","prestamos")+
+  kpi("Préstamos recibidos",money(pr),P.length+" prestamistas","prestamos")+
   kpi("Se debe hoy a prestamistas",money(de),"abonado "+money(ab)+" · sin intereses","prestamos","c-warn")+
   kpi("Pagos de terrenos",money(ne),lotes+" lotes · venta bruta "+money(vb),"prestamos","c-ok");
  $("pt-kpis").innerHTML=
@@ -538,11 +538,11 @@ function pintarPT(){
  $("pt-prest").innerHTML='<table><thead><tr><th>Prestamista</th><th class="r">Prestado</th><th class="r">Abonado</th><th class="r">Se debe</th><th class="r">Movs.</th></tr></thead><tbody>'+
   P.map(function(x,i){var sub=mv.filter(function(m){return m.p===x.p});
    return '<tr class="click" tabindex="0" data-pi="'+i+'"><td><span class="chev">▸</span> <b>'+esc(x.p)+'</b><div class="mut" style="font-size:11px">'+fecha(x.desde)+' a '+fecha(x.ult)+'</div></td><td class="r num">'+money(x.prestado)+'</td><td class="r num">'+money(x.abonado)+'</td><td class="r num"><b class="'+(n(x.debe)>0?"c-warn":"c-ok")+'">'+money(x.debe)+'</b></td><td class="r num">'+int(x.n)+'</td></tr>'+
-    '<tr class="pt-mv" data-pd="'+i+'" hidden><td colspan="5"><table><tbody>'+sub.map(function(m){return '<tr class="click" data-no="'+esc(m.no)+'"><td class="num">'+fecha(m.fecha)+'</td><td>Chase No. '+esc(m.no)+'</td><td>'+esc(m.tipo)+'</td><td class="r num">'+money(m.monto)+'</td></tr>'}).join("")+'</tbody></table></td></tr>'}).join("")+
+    '<tr class="pt-mv" data-pd="'+i+'" hidden><td colspan="5"><table><tbody>'+sub.map(function(m){return '<tr class="click" data-no="'+esc(m.no)+'" data-cta="'+esc(m.cta)+'"><td class="num">'+fecha(m.fecha)+'</td><td>'+(m.cta==='Chase 9500'?'Chase':'BofA')+' No. '+esc(m.no)+'</td><td>'+esc(m.tipo)+'</td><td class="r num">'+money(m.monto)+'</td></tr>'}).join("")+'</tbody></table></td></tr>'}).join("")+
   '<tr><td><b>TOTAL</b></td><td class="r num"><b>'+money(pr)+'</b></td><td class="r num"><b>'+money(ab)+'</b></td><td class="r num"><b>'+money(de)+'</b></td><td></td></tr></tbody></table>'+
-  '<div class="note">Prestamista según el texto del banco. Lo que pasó de Chase a BofA es transferencia entre cuentas, no préstamo. No incluye intereses.</div>';
+  '<div class="note">Prestamista según el texto del banco. Lo que pasó de Chase a BofA es transferencia entre cuentas, no préstamo; sí cuentan los wires que Omniflow mandó directo a BofA. No incluye intereses.</div>';
  $("pt-prest").querySelectorAll("[data-pi]").forEach(function(tr){var f=function(){var d=$("pt-prest").querySelector('[data-pd="'+tr.dataset.pi+'"]');d.hidden=!d.hidden;tr.querySelector(".chev").textContent=d.hidden?"▸":"▾"};tr.addEventListener("click",f);tr.addEventListener("keydown",function(e){if(e.key==="Enter")f()})});
- $("pt-prest").querySelectorAll("[data-no]").forEach(function(tr){tr.addEventListener("click",function(e){e.stopPropagation();buscarNo("Chase 9500",tr.dataset.no)})});
+ $("pt-prest").querySelectorAll("[data-no]").forEach(function(tr){tr.addEventListener("click",function(e){e.stopPropagation();buscarNo(tr.dataset.cta||"Chase 9500",tr.dataset.no)})});
  // secciones
  var g={};C.forEach(function(x){var k="Sec. "+x.s+" · "+x.tc;var o=g[k]||(g[k]={k:k,c:0,lotes:0,vb:0,lp:0,ne:0});o.c++;o.lotes+=n(x.c);o.vb+=n(x.vb);o.lp+=n(x.lp);o.ne+=n(x.neto)});
  var gs=Object.keys(g).sort().map(function(k){return g[k]});
